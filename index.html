@@ -1,0 +1,675 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Fleet Tracker – Dashboard</title>
+
+    <!-- Leaflet CSS -->
+    <link
+      rel="stylesheet"
+      href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
+      crossorigin=""
+    />
+
+    <!-- Font Awesome for Icons (omit SRI to avoid mismatch issues in demos) -->
+    <link
+      rel="stylesheet"
+      href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css"
+      crossorigin="anonymous"
+    />
+
+    <style>
+      /* Global Reset & Light Glassmorphism Theme */
+      * { margin: 0; padding: 0; box-sizing: border-box; }
+
+      body {
+        font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+        background: linear-gradient(135deg, #f5f7fa 0%, #c3cfe2 100%);
+        color: #1d1d1f;
+        height: 100vh;
+        overflow: hidden;
+        display: flex;
+        flex-direction: column;
+      }
+
+      header {
+        background: rgba(255, 255, 255, 0.8);
+        backdrop-filter: blur(20px);
+        border-bottom: 1px solid rgba(255, 255, 255, 0.2);
+        color: #1d1d1f;
+        padding: 1rem 1.5rem;
+        box-shadow: 0 4px 30px rgba(0, 0, 0, 0.1);
+        z-index: 1000;
+        flex-shrink: 0;
+        display: flex;
+        align-items: center;
+        gap: 12px;
+      }
+
+      header i { font-size: 1.4rem; color: #007aff; }
+
+      header h1 { font-size: 1.5rem; font-weight: 600; letter-spacing: -0.5px; }
+
+      .container { display: flex; flex: 1; overflow: hidden; }
+
+      /* Sidebar Navigation */
+      .sidebar {
+        width: 280px;
+        background: rgba(255, 255, 255, 0.6);
+        backdrop-filter: blur(20px);
+        border-right: 1px solid rgba(255, 255, 255, 0.3);
+        overflow-y: auto;
+        flex-shrink: 0;
+        transition: all 0.4s cubic-bezier(0.25, 0.46, 0.45, 0.94);
+      }
+
+      .sidebar::-webkit-scrollbar { width: 6px; }
+      .sidebar::-webkit-scrollbar-track { background: rgba(0, 0, 0, 0.05); border-radius: 3px; }
+      .sidebar::-webkit-scrollbar-thumb { background: rgba(0, 0, 0, 0.2); border-radius: 3px; }
+
+      .nav-item {
+        display: flex; align-items: center; gap: 14px;
+        padding: 1.2rem 1.5rem; color: #86868a; cursor: pointer;
+        transition: all 0.3s cubic-bezier(0.25, 0.46, 0.45, 0.94);
+        border-bottom: 1px solid rgba(0, 0, 0, 0.05);
+        position: relative; overflow: hidden;
+      }
+
+      .nav-item::before {
+        content: ''; position: absolute; left: 0; top: 0; bottom: 0; width: 4px; background: transparent; transition: background 0.3s ease;
+      }
+
+      .nav-item:hover { background: rgba(255, 255, 255, 0.8); color: #1d1d1f; padding-left: 1.8rem; transform: translateX(4px); }
+      .nav-item:hover::before { background: #007aff; }
+      .nav-item.active { background: rgba(0, 122, 255, 0.1); color: #007aff; font-weight: 600; }
+      .nav-item.active::before { background: #007aff; }
+
+      .nav-item i { width: 20px; text-align: center; font-size: 1.1rem; opacity: 0.7; transition: opacity 0.3s ease; }
+      .nav-item:hover i, .nav-item.active i { opacity: 1; }
+      .nav-item span { flex: 1; font-size: 0.98rem; }
+      .nav-item .chevron { font-size: 0.9rem; color: #86868a; transition: color 0.3s ease; }
+      .nav-item:hover .chevron, .nav-item.active .chevron { color: #007aff; }
+
+      /* Main Content Area */
+      .main-content { flex: 1; display: flex; flex-direction: column; overflow: hidden; }
+      .content-header {
+        padding: 1.2rem 1.5rem; background: rgba(255, 255, 255, 0.6); backdrop-filter: blur(20px);
+        border-bottom: 1px solid rgba(255, 255, 255, 0.3);
+        font-size: 1.4rem; font-weight: 600; color: #1d1d1f; letter-spacing: -0.5px;
+      }
+
+      .content-body { flex: 1; padding: 2rem; overflow-y: auto; background: transparent; }
+
+      /* Fleet Tracker Specific */
+      .vehicles-grid {
+        display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
+        gap: 1.5rem; margin-top: 1rem;
+      }
+
+      .vehicle-card {
+        background: rgba(255, 255, 255, 0.7); backdrop-filter: blur(20px); border-radius: 18px; overflow: hidden;
+        box-shadow: 0 8px 32px rgba(0, 0, 0, 0.1); transition: all 0.4s cubic-bezier(0.25, 0.46, 0.45, 0.94);
+        cursor: pointer; border: 1px solid rgba(255, 255, 255, 0.2);
+      }
+
+      .vehicle-card:hover { transform: translateY(-8px) scale(1.02); box-shadow: 0 20px 40px rgba(0, 0, 0, 0.15); background: rgba(255, 255, 255, 0.9); }
+
+      .vehicle-header {
+        padding: 1.5rem; background: linear-gradient(135deg, rgba(0, 122, 255, 0.1), rgba(255, 255, 255, 0.5)); display: flex; align-items: center; gap: 12px;
+        border-bottom: 1px solid rgba(0, 0, 0, 0.05);
+      }
+
+      .status-dot { width: 12px; height: 12px; border-radius: 50%; display: inline-block; box-shadow: 0 2px 4px rgba(0, 0, 0, 0.1); }
+      .status-moving { background: #34c759; }
+      .status-idle { background: #ff9500; }
+      .status-stopped { background: #ff3b30; }
+
+      .vehicle-name { font-weight: 600; font-size: 1.1rem; flex: 1; color: #1d1d1f; }
+      .vehicle-speed { font-size: 0.95rem; color: #86868a; font-weight: 500; }
+
+      .vehicle-body { padding: 1.5rem; }
+
+      .info-row { display: flex; justify-content: space-between; margin-bottom: 0.75rem; font-size: 0.95rem; }
+      .info-label { color: #86868a; font-weight: 500; }
+      .info-value { font-weight: 600; color: #1d1d1f; }
+
+      /* Map in Vehicles Tab */
+      #map {
+        height: 500px; border-radius: 18px; overflow: hidden; box-shadow: 0 8px 32px rgba(0, 0, 0, 0.1); margin-top: 2rem; border: 1px solid rgba(255, 255, 255, 0.2);
+        position: relative;
+      }
+
+      /* Custom Leaflet for Light Theme */
+      .leaflet-container a { color: #007aff; }
+      .leaflet-popup-content-wrapper {
+        background: rgba(255, 255, 255, 0.95); backdrop-filter: blur(10px); color: #1d1d1f; border-radius: 12px; box-shadow: 0 4px 20px rgba(0, 0, 0, 0.1); border: 1px solid rgba(255, 255, 255, 0.3);
+      }
+      .leaflet-popup-tip { background: rgba(255, 255, 255, 0.95); }
+
+      /* Placeholder Content for Other Tabs */
+      .placeholder {
+        text-align: center; padding: 2rem 1.25rem; color: #86868a; font-size: 1rem; background: rgba(255, 255, 255, 0.4);
+        backdrop-filter: blur(20px); border-radius: 18px; box-shadow: 0 8px 32px rgba(0, 0, 0, 0.05); border: 1px solid rgba(255, 255, 255, 0.2);
+      }
+
+      .placeholder i { font-size: 3rem; margin-bottom: 1rem; color: #007aff; opacity: 0.7; }
+      .placeholder p { font-weight: 500; margin-top: 0.25rem; }
+
+      /* Simple demo tables */
+      table.demo { width: 100%; border-collapse: collapse; overflow: hidden; border-radius: 14px; background: rgba(255,255,255,0.7); }
+      table.demo th, table.demo td { padding: 12px 14px; border-bottom: 1px solid rgba(0,0,0,0.06); text-align: left; font-size: 0.95rem; }
+      table.demo th { background: rgba(0,0,0,0.04); font-weight: 600; }
+
+      /* Responsive */
+      @media (max-width: 992px) {
+        .sidebar { width: 260px; }
+        .vehicles-grid { grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); }
+      }
+
+      @media (max-width: 768px) {
+        .container { flex-direction: column; }
+        .sidebar { width: 100%; max-height: 300px; order: 2; border-right: none; border-top: 1px solid rgba(255, 255, 255, 0.2); }
+        header h1 { font-size: 1.3rem; }
+        .content-body { padding: 1.5rem; }
+        .vehicles-grid { grid-template-columns: 1fr; }
+      }
+
+      @media (max-width: 480px) {
+        header { padding: 1rem; }
+        .content-header { font-size: 1.2rem; padding: 1rem; }
+        .vehicle-header, .vehicle-body { padding: 1.2rem; }
+      }
+    </style>
+  </head>
+  <body>
+    <header>
+      <i class="fas fa-tachometer-alt"></i>
+      <h1>Dashboard</h1>
+    </header>
+
+    <div class="container">
+      <!-- Sidebar Navigation -->
+      <nav class="sidebar" id="sidebar">
+        <div class="nav-item active" data-tab="vehicles">
+          <i class="fas fa-truck"></i>
+          <span>Vehicles</span>
+          <i class="fas fa-chevron-right chevron"></i>
+        </div>
+        <div class="nav-item" data-tab="users">
+          <i class="fas fa-users"></i>
+          <span>Users</span>
+          <i class="fas fa-chevron-right chevron"></i>
+        </div>
+        <div class="nav-item" data-tab="transactions">
+          <i class="fas fa-exchange-alt"></i>
+          <span>Transactions</span>
+          <i class="fas fa-chevron-right chevron"></i>
+        </div>
+        <div class="nav-item" data-tab="bookings">
+          <i class="fas fa-calendar-check"></i>
+          <span>Bookings</span>
+          <i class="fas fa-chevron-right chevron"></i>
+        </div>
+        <div class="nav-item" data-tab="reports">
+          <i class="fas fa-chart-bar"></i>
+          <span>Reports</span>
+          <i class="fas fa-chevron-right chevron"></i>
+        </div>
+        <div class="nav-item" data-tab="fuel">
+          <i class="fas fa-gas-pump"></i>
+          <span>Fuel</span>
+          <i class="fas fa-chevron-right chevron"></i>
+        </div>
+        <div class="nav-item" data-tab="vendors">
+          <i class="fas fa-building"></i>
+          <span>Vendors</span>
+          <i class="fas fa-chevron-right chevron"></i>
+        </div>
+        <div class="nav-item" data-tab="parts">
+          <i class="fas fa-cogs"></i>
+          <span>Parts</span>
+          <i class="fas fa-chevron-right chevron"></i>
+        </div>
+        <div class="nav-item" data-tab="work-orders">
+          <i class="fas fa-tools"></i>
+          <span>Work Orders</span>
+          <i class="fas fa-chevron-right chevron"></i>
+        </div>
+        <div class="nav-item" data-tab="notes">
+          <i class="fas fa-sticky-note"></i>
+          <span>Notes</span>
+          <i class="fas fa-chevron-right chevron"></i>
+        </div>
+        <div class="nav-item" data-tab="breakdown">
+          <i class="fas fa-car-crash"></i>
+          <span>Vehicle Breakdown</span>
+          <i class="fas fa-chevron-right chevron"></i>
+        </div>
+        <div class="nav-item" data-tab="driver-alert">
+          <i class="fas fa-bell"></i>
+          <span>Driver Alert</span>
+          <i class="fas fa-chevron-right chevron"></i>
+        </div>
+        <div class="nav-item" data-tab="service-reminders">
+          <i class="fas fa-clock"></i>
+          <span>Service Reminders</span>
+          <i class="fas fa-chevron-right chevron"></i>
+        </div>
+        <div class="nav-item" data-tab="testimonials">
+          <i class="fas fa-quote-left"></i>
+          <span>Testimonials</span>
+          <i class="fas fa-chevron-right chevron"></i>
+        </div>
+        <div class="nav-item" data-tab="team">
+          <i class="fas fa-user-friends"></i>
+          <span>Team</span>
+          <i class="fas fa-chevron-right chevron"></i>
+        </div>
+      </nav>
+
+      <!-- Main Content -->
+      <main class="main-content">
+        <div class="content-header" id="content-header">Vehicles</div>
+        <div class="content-body" id="content-body">
+          <!-- Vehicles Tab Content -->
+          <div id="vehicles-content" class="tab-content" style="display:block;">
+            <div class="vehicles-grid" id="vehicles-grid">
+              <!-- Vehicle cards injected here -->
+            </div>
+            <div id="map"></div>
+          </div>
+
+          <!-- Users -->
+          <div id="users-content" class="tab-content" style="display: none;">
+            <div class="placeholder" style="margin-bottom: 1rem;">
+              <i class="fas fa-users"></i>
+              <p>Simple demo table below – plug into your API later.</p>
+            </div>
+            <table class="demo">
+              <thead>
+                <tr>
+                  <th>Name</th>
+                  <th>Role</th>
+                  <th>Status</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td>John Doe</td>
+                  <td>Driver</td>
+                  <td>Active</td>
+                </tr>
+                <tr>
+                  <td>Jane Smith</td>
+                  <td>Dispatcher</td>
+                  <td>Active</td>
+                </tr>
+                <tr>
+                  <td>Mike Ross</td>
+                  <td>Driver</td>
+                  <td>On Leave</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+
+          <!-- Transactions -->
+          <div
+            id="transactions-content"
+            class="tab-content"
+            style="display: none;"
+          >
+            <div class="placeholder" style="margin-bottom: 1rem;">
+              <i class="fas fa-exchange-alt"></i>
+              <p>Demo transactions feed.</p>
+            </div>
+            <table class="demo">
+              <thead>
+                <tr>
+                  <th>ID</th>
+                  <th>Type</th>
+                  <th>Amount</th>
+                  <th>Date</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td>#TX-1001</td>
+                  <td>Fuel</td>
+                  <td>$84.20</td>
+                  <td>2025-10-25</td>
+                </tr>
+                <tr>
+                  <td>#TX-1002</td>
+                  <td>Toll</td>
+                  <td>$6.50</td>
+                  <td>2025-10-26</td>
+                </tr>
+                <tr>
+                  <td>#TX-1003</td>
+                  <td>Service</td>
+                  <td>$230.00</td>
+                  <td>2025-10-27</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+
+          <!-- The rest remain placeholders -->
+          <div id="bookings-content" class="tab-content" style="display: none;">
+            <div class="placeholder">
+              <i class="fas fa-calendar-check"></i>
+              <p>Booking scheduler and calendar</p>
+            </div>
+          </div>
+          <div id="reports-content" class="tab-content" style="display: none;">
+            <div class="placeholder">
+              <i class="fas fa-chart-bar"></i>
+              <p>Analytics and performance reports</p>
+            </div>
+          </div>
+          <div id="fuel-content" class="tab-content" style="display: none;">
+            <div class="placeholder">
+              <i class="fas fa-gas-pump"></i>
+              <p>Fuel consumption tracking</p>
+            </div>
+          </div>
+          <div id="vendors-content" class="tab-content" style="display: none;">
+            <div class="placeholder">
+              <i class="fas fa-building"></i>
+              <p>Vendor and supplier directory</p>
+            </div>
+          </div>
+          <div id="parts-content" class="tab-content" style="display: none;">
+            <div class="placeholder">
+              <i class="fas fa-cogs"></i>
+              <p>Parts inventory management</p>
+            </div>
+          </div>
+          <div
+            id="work-orders-content"
+            class="tab-content"
+            style="display: none;"
+          >
+            <div class="placeholder">
+              <i class="fas fa-tools"></i>
+              <p>Maintenance work orders</p>
+            </div>
+          </div>
+          <div id="notes-content" class="tab-content" style="display: none;">
+            <div class="placeholder">
+              <i class="fas fa-sticky-note"></i>
+              <p>Driver and vehicle notes</p>
+            </div>
+          </div>
+          <div
+            id="breakdown-content"
+            class="tab-content"
+            style="display: none;"
+          >
+            <div class="placeholder">
+              <i class="fas fa-car-crash"></i>
+              <p>Breakdown incident reports</p>
+            </div>
+          </div>
+          <div
+            id="driver-alert-content"
+            class="tab-content"
+            style="display: none;"
+          >
+            <div class="placeholder">
+              <i class="fas fa-bell"></i>
+              <p>Real-time driver alerts</p>
+            </div>
+          </div>
+          <div
+            id="service-reminders-content"
+            class="tab-content"
+            style="display: none;"
+          >
+            <div class="placeholder">
+              <i class="fas fa-clock"></i>
+              <p>Scheduled maintenance reminders</p>
+            </div>
+          </div>
+          <div
+            id="testimonials-content"
+            class="tab-content"
+            style="display: none;"
+          >
+            <div class="placeholder">
+              <i class="fas fa-quote-left"></i>
+              <p>Customer testimonials</p>
+            </div>
+          </div>
+          <div id="team-content" class="tab-content" style="display: none;">
+            <div class="placeholder">
+              <i class="fas fa-user-friends"></i>
+              <p>Team member directory</p>
+            </div>
+          </div>
+        </div>
+      </main>
+    </div>
+
+    <!-- Leaflet JS -->
+    <script
+      src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"
+      crossorigin=""
+    ></script>
+
+    <script>
+      // ========================================
+      // Enhanced Fleet Management Dashboard – Apple Glass Design
+      // ========================================
+
+      // Vehicle Data (2025 demo)
+      const vehicles = [
+        { id: 1, name: "Truck Alpha-01", lat: 40.7128, lng: -74.0060, speed: 0, status: "idle",    driver: "John Doe",  fuel: 68, lastService: "2025-09-15" },
+        { id: 2, name: "Van Beta-02",   lat: 40.7589, lng: -73.9851, speed: 0, status: "stopped", driver: "Jane Smith", fuel: 42, lastService: "2025-08-20" },
+        { id: 3, name: "SUV Gamma-03",  lat: 40.6892, lng: -74.0445, speed: 0, status: "moving",  driver: "Mike Ross",  fuel: 91, lastService: "2025-10-01" }
+      ];
+
+      // DOM Elements
+      const contentHeader = document.getElementById('content-header');
+      const vehiclesGrid = document.getElementById('vehicles-grid');
+
+      // Map & markers
+      let map;
+      const markers = {};
+
+      function initMap() {
+        map = L.map('map');
+        L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { attribution: '&copy; OpenStreetMap contributors' }).addTo(map);
+
+        // Fit to all vehicles on load
+        const bounds = L.latLngBounds(vehicles.map(v => [v.lat, v.lng]));
+        map.fitBounds(bounds.pad(0.2));
+      }
+
+      // Custom Icons (light theme)
+      const statusIcons = {
+        moving: L.divIcon({ className: 'status-marker', html: '<div style="background:#34c759;color:white;width:28px;height:28px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-weight:bold;font-size:13px;border:3px solid #28a745;">M</div>', iconSize: [34, 34], iconAnchor: [17, 17] }),
+        idle:   L.divIcon({ className: 'status-marker', html: '<div style="background:#ff9500;color:white;width:28px;height:28px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-weight:bold;font-size:13px;border:3px solid #cc7700;">I</div>', iconSize: [34, 34], iconAnchor: [17, 17] }),
+        stopped:L.divIcon({ className: 'status-marker', html: '<div style="background:#ff3b30;color:white;width:28px;height:28px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-weight:bold;font-size:13px;border:3px solid #cc0000;">S</div>', iconSize: [34, 34], iconAnchor: [17, 17] })
+      };
+
+      function createVehicleCard(vehicle) {
+        const card = document.createElement('div');
+        card.className = 'vehicle-card';
+        card.dataset.id = vehicle.id;
+        card.innerHTML = `
+          <div class="vehicle-header">
+            <span class="status-dot status-${vehicle.status}"></span>
+            <div class="vehicle-name">${vehicle.name}</div>
+            <div class="vehicle-speed">${vehicle.speed.toFixed(1)} km/h</div>
+          </div>
+          <div class="vehicle-body">
+            <div class="info-row"><span class="info-label">Driver</span><span class="info-value">${vehicle.driver}</span></div>
+            <div class="info-row"><span class="info-label">Fuel</span><span class="info-value">${vehicle.fuel}%</span></div>
+            <div class="info-row"><span class="info-label">Last Service</span><span class="info-value">${vehicle.lastService}</span></div>
+          </div>`;
+        card.addEventListener('click', () => centerOnVehicle(vehicle.id));
+        return card;
+      }
+
+      function initVehicles() {
+        vehiclesGrid.innerHTML = '';
+        vehicles.forEach(vehicle => {
+          // Card
+          vehiclesGrid.appendChild(createVehicleCard(vehicle));
+
+          // Marker
+          const marker = L.marker([vehicle.lat, vehicle.lng], {
+            icon: statusIcons[vehicle.status],
+            zIndexOffset: vehicle.status === 'moving' ? 1000 : 0
+          }).addTo(map);
+
+          marker.bindPopup(`
+            <b>${vehicle.name}</b><br>
+            <span style="color:#34c759;">●</span> ${vehicle.speed.toFixed(1)} km/h • ${capitalize(vehicle.status)}<br>
+            Driver: ${vehicle.driver}
+          `, { closeButton: false });
+
+          markers[vehicle.id] = { marker, vehicle };
+        });
+      }
+
+      function centerOnVehicle(id) {
+        const { marker, vehicle } = markers[id];
+        map.setView([vehicle.lat, vehicle.lng], 16, { animate: true, duration: 1 });
+
+        // Pulse animation overlay
+        const pulse = document.createElement('div');
+        pulse.style.cssText = 'position:absolute;top:50%;left:50%;width:60px;height:60px;border:2px solid rgba(0,122,255,0.5);border-radius:50%;transform:translate(-50%,-50%) scale(0);animation:pulse 1s ease-out;pointer-events:none;z-index:1000;';
+        document.getElementById('map').appendChild(pulse);
+        setTimeout(() => pulse.remove(), 1000);
+
+        marker.openPopup();
+        setTimeout(() => marker.closePopup(), 3000);
+      }
+
+      function updateVehiclePosition(vehicle) {
+        const speedKmh = vehicle.status === 'moving' ? (Math.random() * 50 + 30)
+                          : vehicle.status === 'idle'   ? (Math.random() * 15)
+                          : 0;
+        vehicle.speed = speedKmh;
+
+        if (speedKmh > 0) {
+          const bearing = Math.random() * 360;
+          const distance = (speedKmh / 3600) * 2; // ~2 seconds worth
+          const R = 6371;
+          const dLat = (distance * Math.cos(bearing * Math.PI / 180)) / R;
+          const dLng = (distance * Math.sin(bearing * Math.PI / 180)) / (R * Math.cos(vehicle.lat * Math.PI / 180));
+          vehicle.lat += dLat * (180 / Math.PI);
+          vehicle.lng += dLng * (180 / Math.PI);
+        }
+
+        // Randomly change status
+        if (Math.random() < 0.15) {
+          const statuses = ['moving', 'idle', 'stopped'];
+          const newStatus = statuses[Math.floor(Math.random() * statuses.length)];
+          if (newStatus !== vehicle.status) {
+            vehicle.status = newStatus;
+            markers[vehicle.id].marker.setIcon(statusIcons[newStatus]);
+          }
+        }
+
+        // Fuel drift
+        vehicle.fuel = Math.max(5, Math.min(100, vehicle.fuel + (Math.random() - 0.5) * 3));
+      }
+
+      function animateMarker(marker, latlng, duration = 2000) {
+        const start = marker.getLatLng();
+        const startTime = performance.now();
+        const ease = t => (t < 0.5 ? 2 * t * t : -1 + (4 - 2 * t) * t);
+        function step(now) {
+          const progress = Math.min((now - startTime) / duration, 1);
+          const eased = ease(progress);
+          const lat = start.lat + (latlng.lat - start.lat) * eased;
+          const lng = start.lng + (latlng.lng - start.lng) * eased;
+          marker.setLatLng([lat, lng]);
+          if (progress < 1) requestAnimationFrame(step);
+        }
+        requestAnimationFrame(step);
+      }
+
+      function updateFleet() {
+        vehicles.forEach(vehicle => {
+          updateVehiclePosition(vehicle);
+          const newLatLng = L.latLng(vehicle.lat, vehicle.lng);
+          animateMarker(markers[vehicle.id].marker, newLatLng);
+
+          // Update popup
+          markers[vehicle.id].marker.setPopupContent(`
+            <b>${vehicle.name}</b><br>
+            <span style="color:#34c759;">●</span> ${vehicle.speed.toFixed(1)} km/h • ${capitalize(vehicle.status)}<br>
+            Driver: ${vehicle.driver}
+          `);
+
+          // Update card
+          const card = document.querySelector(`.vehicle-card[data-id="${vehicle.id}"]`);
+          if (card) {
+            const speedEl = card.querySelector('.vehicle-speed');
+            const statusEl = card.querySelector('.status-dot');
+            const fuelEl = card.querySelectorAll('.info-value')[1];
+
+            speedEl.style.transition = 'opacity 0.2s ease';
+            speedEl.style.opacity = '0';
+            setTimeout(() => { speedEl.textContent = `${vehicle.speed.toFixed(1)} km/h`; speedEl.style.opacity = '1'; }, 120);
+
+            statusEl.className = `status-dot status-${vehicle.status}`;
+
+            fuelEl.style.transition = 'opacity 0.2s ease';
+            fuelEl.style.opacity = '0';
+            setTimeout(() => { fuelEl.textContent = `${Math.round(vehicle.fuel)}%`; fuelEl.style.opacity = '1'; }, 120);
+          }
+        });
+      }
+
+      // Tab Switching (Vehicles included)
+      document.querySelectorAll('.nav-item').forEach(item => {
+        item.addEventListener('click', () => {
+          const tab = item.dataset.tab;
+
+          // Active nav
+          document.querySelectorAll('.nav-item').forEach(i => i.classList.remove('active'));
+          item.classList.add('active');
+
+          // Header anim
+          contentHeader.style.transition = 'opacity 0.2s ease';
+          contentHeader.style.opacity = '0';
+          setTimeout(() => { contentHeader.textContent = item.querySelector('span').textContent; contentHeader.style.opacity = '1'; }, 120);
+
+          // Show/hide tabs
+          document.querySelectorAll('.tab-content').forEach(c => { c.style.display = 'none'; c.style.opacity = '0'; });
+          const targetContent = document.getElementById(tab + '-content');
+          if (targetContent) {
+            targetContent.style.display = 'block';
+            setTimeout(() => { targetContent.style.opacity = '1'; }, 20);
+          }
+
+          // Resize map when entering Vehicles
+          if (tab === 'vehicles' && map) setTimeout(() => map.invalidateSize(), 200);
+        });
+      });
+
+      // Utils
+      function capitalize(str) { return str.charAt(0).toUpperCase() + str.slice(1); }
+
+      // Pulse keyframes
+      const style = document.createElement('style');
+      style.textContent = '@keyframes pulse { 0% { transform: translate(-50%,-50%) scale(0); opacity: 1; } 100% { transform: translate(-50%,-50%) scale(1); opacity: 0; } }';
+      document.head.appendChild(style);
+
+      // Boot
+      initMap();
+      initVehicles();
+      setInterval(updateFleet, 2000);
+
+      // Handle window resize
+      window.addEventListener('resize', () => { if (map) setTimeout(() => map.invalidateSize(), 200); });
+    </script>
+  </body>
+</html>
